@@ -9,6 +9,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
@@ -88,6 +91,9 @@ private fun ReduxOS() {
     var wallpaper by remember { mutableIntStateOf(prefs.getInt("wallpaper", 0)) }
     var language by remember { mutableStateOf(prefs.getString("language", "English") ?: "English") }
     var terminalInput by remember { mutableStateOf("") }
+    var browserUrl by remember { mutableStateOf("https://www.google.com") }
+    var codeText by remember { mutableStateOf("// GPT-Redux local code workspace") }
+    var codeStatus by remember { mutableStateOf("Not saved") }
     var terminalOutput by remember { mutableStateOf("Redux Terminal 0.2\\nType help to see available demo commands.") }
     val ram = remember { ramInfo(context) }
     val isOnline = remember { online(context) }
@@ -226,11 +232,15 @@ private fun ReduxOS() {
                                     Text("Restricted app terminal; not a root shell or full Linux distribution.", color = Color.LightGray, fontSize = 10.sp)
                                 }
                                 "Browser" -> {
-                                    Text("Open your installed browser (Chrome if available). Internet is required.", color = Color.White)
-                                    Button(onClick = {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
-                                        context.startActivity(intent)
-                                    }) { Text("Open browser") }
+                                    OutlinedTextField(browserUrl, { browserUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Web address") })
+                                    Button(onClick = { if (!browserUrl.startsWith("http")) browserUrl = "https://" + browserUrl }) { Text("Go") }
+                                    AndroidView(factory = { ctx -> WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        webViewClient = WebViewClient()
+                                        loadUrl(browserUrl)
+                                    } }, update = { view -> if (view.url != browserUrl) view.loadUrl(browserUrl) }, modifier = Modifier.fillMaxWidth().height(260.dp))
+                                    Text("Embedded Android WebView browser.", color = Color.LightGray, fontSize = 10.sp)
                                 }
                                 "Files" -> {
                                     Text("App storage folder", color = Cyan)
@@ -239,7 +249,18 @@ private fun ReduxOS() {
                                     Text("Android controls access to shared folders and app removal.", color = Color.LightGray, fontSize = 11.sp)
                                 }
                                 "App Center" -> Text("App Center is a placeholder in v0.2. Install Android apps through the Play Store or your device's package installer.", color = Color.White)
-                                "Code Studio" -> Text("Code Studio preview: JavaScript, Python, HTML, Kotlin and Java project templates are planned. Editor/compiler is not yet implemented.", color = Color.White)
+                                "Code Studio" -> {
+                                    Text("Local code editor (text only)", color = Cyan)
+                                    OutlinedTextField(codeText, { codeText = it; codeStatus = "Unsaved changes" }, modifier = Modifier.fillMaxWidth().height(190.dp), label = { Text("Code") })
+                                    Button(onClick = {
+                                        try {
+                                            context.openFileOutput("workspace.txt", Context.MODE_PRIVATE).use { it.write(codeText.toByteArray()) }
+                                            codeStatus = "Saved to app storage/workspace.txt"
+                                        } catch (e: Exception) { codeStatus = "Save failed" }
+                                    }) { Text("Save locally") }
+                                    Text(codeStatus, color = Color.LightGray, fontSize = 10.sp)
+                                    Text("Running code requires a separate runtime/compiler.", color = Color.LightGray, fontSize = 10.sp)
+                                }
                             }
                         }
                     } else {
